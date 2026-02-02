@@ -1,0 +1,189 @@
+//Mencionar bibliotecas
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+//Variables para los milis
+#define INTERVAL 10000
+unsigned long previousMillis = 0;
+//Definir pines
+const int BOTONECHAR = 13;
+const int BOTONMAS = 12;
+const int BOTONPLAY = 11;
+const int SENSORAGUA = A0;
+const int LEDVERDE = 10;
+const int LEDAMARILLO = 9;
+const int LEDROJO = 8;
+const int BOMBAW = 7;
+//Variables para repetir una vez
+bool msgPuedeEcharMostrado = false;
+bool msgRepostadoMostrado = false;
+//Variables de datos
+int NLITROS = 0;
+int ESTADO = 0;
+int porcentactual = 0;
+
+//Modelos de entrevias
+LiquidCrystal_I2C lcd1(0x26, 16, 2);
+LiquidCrystal_I2C lcd2(0x27, 16, 2);
+
+//Funcion para imprimir palabras por el puero serie
+void imprime(String frase){
+  Serial.println(frase);
+}
+//Funcion para imprimir numeros o datos en numero de una variable por el puero serie
+void imprimenum(int num){
+  Serial.println(num);
+}
+
+//Funcion para enclavar un boton
+void delaybotonmas(){
+  while(digitalRead(BOTONMAS));
+}
+
+//Funcion para enclavar un boton
+void delaybotonplay(){
+  while(digitalRead(BOTONPLAY));
+}
+
+//Configurar entradas y Salidas
+void setup(){
+  pinMode(BOTONECHAR, INPUT);
+  pinMode(BOTONMAS, INPUT);
+  pinMode(BOTONPLAY, INPUT);
+  pinMode(SENSORAGUA, INPUT);
+  pinMode(LEDVERDE, OUTPUT);
+  pinMode(LEDAMARILLO, OUTPUT);
+  pinMode(LEDROJO, OUTPUT);
+  pinMode(BOMBAW, OUTPUT);
+  Serial.begin(9600);
+  
+  //Busqueda i2c
+  Serial.begin(9600);
+  lcd1.init();
+  lcd2.init();
+}
+
+void loop(){
+long currentMillis = millis();
+int sensorw = analogRead(SENSORAGUA);
+  //imprimenum(sensorw);
+int porcentagua = map(sensorw, 0, 1023, 0, 100);
+  //imprimenum(porcentagua);
+
+int RESULT = porcentactual - NLITROS;
+int ECHADO = porcentactual - porcentagua;
+unsigned long PRECIO = ECHADO * 1.45;
+  
+  //Controla leds segun el nivel de agua
+  if(porcentagua >= 50){
+    digitalWrite(LEDVERDE, HIGH);
+    digitalWrite(LEDAMARILLO, LOW);
+    digitalWrite(LEDROJO, LOW);
+  }else if(porcentagua >= 10){
+    digitalWrite(LEDVERDE, LOW);
+    digitalWrite(LEDAMARILLO, HIGH);
+    digitalWrite(LEDROJO, LOW);
+  }else{
+    digitalWrite(LEDVERDE, LOW);
+    digitalWrite(LEDAMARILLO, LOW);
+    digitalWrite(LEDROJO, HIGH);
+  }
+  
+  //Suma el boton un 10%
+  if((digitalRead(BOTONMAS) == HIGH)&&(ESTADO == 0)){
+    previousMillis = currentMillis;
+    if(porcentagua > NLITROS){
+    NLITROS = NLITROS+10;
+    delaybotonmas();
+    }else{
+    NLITROS = 0;
+    }
+    //limpiar pantalla
+   lcd2.backlight();
+    lcd2.setCursor(0, 1);
+  lcd2.print("                ");
+    lcd2.setCursor(0, 1);
+    lcd2.print(String("SELECCIONO ")+(NLITROS)+("L"));
+  }
+  
+  //Dos estados para el boton Play
+  if((digitalRead(BOTONPLAY) == HIGH)&&(ESTADO == 0)&&(NLITROS > 0)){
+  delaybotonplay();
+      
+    porcentactual = porcentagua;
+    ESTADO = !ESTADO;
+    previousMillis = currentMillis;
+  }
+  //imprimenum(BOTONPLAY);
+  //imprimenum(NLITROS);
+  //imprimenum(porcentagua);
+  //imprimenum(porcentactual);
+  //imprimenum(ESTADO);
+ 
+  //Modos de echar cantidad de agua y LCD
+  if((ESTADO == HIGH)&&(RESULT < porcentagua)){
+    Serial.println("Dentro");
+
+      lcd2.backlight();
+    
+    if (!msgPuedeEcharMostrado) {
+        lcd2.setCursor(0, 0);
+        lcd2.print("                ");
+        lcd2.setCursor(0, 0);
+        lcd2.print("PUEDE ECHAR");
+        msgPuedeEcharMostrado = true;
+        msgRepostadoMostrado = false;  // Resetea el otro mensaje
+    }
+   
+    //Controla el suministro de la mangera y LCD
+   if(digitalRead(BOTONECHAR) == HIGH){
+      previousMillis = currentMillis;
+      digitalWrite(BOMBAW, HIGH);
+      lcd1.backlight();
+      lcd1.setCursor(0, 0);
+    lcd1.print("                ");
+      lcd1.setCursor(0, 1);
+    lcd1.print("                ");
+      lcd1.setCursor(0, 0);
+      lcd1.print(String("HA ECHADO ")+(ECHADO)+("L"));
+      lcd1.setCursor(0, 1);
+      lcd1.print(String("LE CUESTA ")+(PRECIO)+("$"));
+    }else{
+      digitalWrite(BOMBAW, LOW);
+    }
+  }else { 
+    if((ESTADO == HIGH)&&(NLITROS > 0)){
+      
+       lcd2.backlight();
+      
+     if (!msgRepostadoMostrado) {
+        lcd2.setCursor(0, 0);
+        lcd2.print("                ");
+        lcd2.setCursor(0, 0);
+        lcd2.print("YA A REPOSTADO");
+        msgRepostadoMostrado = true;
+        msgPuedeEcharMostrado = false; // Resetea el otro mensaje
+      }
+    }else{
+      lcd2.setCursor(0, 0);
+        lcd2.print("                ");
+    }
+    digitalWrite(BOMBAW, LOW);
+    
+  }
+  //Apagar pantallas despues de tantos segundos
+  if(currentMillis - previousMillis >= INTERVAL){//cuando el resultado sea mayor a interval entre en el if
+     //apagar pantalla
+    lcd1.clear();
+    lcd2.clear();
+    lcd1.noBacklight();
+    lcd2.noBacklight();
+    msgRepostadoMostrado = true;
+    msgPuedeEcharMostrado = false; // Resetea el otro mensaje
+    msgRepostadoMostrado = true;
+    msgPuedeEcharMostrado = false; // Resetea el otro mensaje
+    NLITROS = 0;
+    ESTADO = 0;
+    }
+}
+  
+
